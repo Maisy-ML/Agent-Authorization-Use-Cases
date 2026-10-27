@@ -6,7 +6,7 @@ submissiontype: IETF
 area: Security
 wg: OAuth Working Group
 
-docname: draft-chen-oauth-agent-authz-use-cases-04
+docname: draft-chen-oauth-agent-authz-use-cases-05
 
 title: Agent Authorization use cases and gap analysis
 abbrev: Authorization use cases
@@ -44,7 +44,7 @@ author:
   email: liuchunchi@huawei.com
 - name: Xiang Liu
   email: lx19950218@gmail.com
-  
+
 informative:
   RFC6749:
   RFC6750:
@@ -57,6 +57,7 @@ informative:
   RFC8693:
   RFC9396:
   RFC9449:
+  RFC9486:
   I-D.fletcher-transaction-token-chaining-profile:
   I-D.ietf-dnsop-ds-automation:
   I-D.ietf-oauth-client-id-metadata-document:
@@ -247,13 +248,13 @@ The personal and consumer use cases share several recurring authorization requir
 
 | Requirement Theme                      | Use Cases and Forms|
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Dynamic & Contextual Authorization** | **UC1:** Authorization with task context; **UC2:** Conditional authority (based on event or time); **UC4:** Just-in-time permission requests; **UC6:** Acting on a challenge. |
-| **Granular & Constrained Authority**   | **UC1, UC3:** User-defined constraints (e.g., spending limits); **UC2, UC4:** Fine-grained permissions (for devices, files); **UC3:** Agent-specific policies (e.g., rate limits); **UC5:** User-defined scopes for headless services. |
-| **Differentiated Actor Identity**      | **UC3:** Distinguishing human vs agent, between different agent classes.|
-| **Task-Oriented Lifecycle Management** | **UC1, UC4:** Task-bound revocation; **UC2:** Bulk client revocation; **UC5:** Headless bootstrapping of credentials; **UC6:** Terminal disposition signaling.                   |
-| **Verifiable, Action-Specific Consent**| **UC1:** Approval of final action parameters at execution time; **UC6:** Separation of grant-layer authority from execution-layer evidence.                                    |
+| **Dynamic & Contextual Authorization** | **UC1:** Authorization with task context; **UC3:** Conditional authority (based on event or time); **UC5:** Just-in-time permission requests; **UC7:** Acting on a challenge. |
+| **Granular & Constrained Authority**   | **UC1, UC4:** User-defined constraints (e.g., spending limits);**UC2:** Pre-approved, multi-faceted constraints (spending limits, action types, app scope) and immutable grant boundaries; **UC3, UC5:** Fine-grained permissions (for devices, files); **UC4:** Agent-specific policies (e.g., rate limits); **UC6:** User-defined scopes for headless services. |
+| **Differentiated Actor Identity**      | **UC4:** Distinguishing human vs agent, between different agent classes.|
+| **Task-Oriented Lifecycle Management** | **UC1, UC4:** Task-bound revocation; **UC2:** Grant-level lifecycle (auto-expiry, single-action revocation) and amortized authorization; **UC3:** Bulk client revocation; **UC6:** Headless bootstrapping of credentials; **UC7:** Terminal disposition signaling.                   |
+| **Verifiable, Action-Specific Consent**| **UC1:** Approval of final action parameters at execution time; **UC2:** Attributable actions linked to a specific grant; **UC7:** Separation of grant-layer authority from execution-layer evidence.                                    |
 
-The summary includes only authorization requirements that recur across multiple use cases. Use-case-specific requirements or gaps remain with the individual scenarios, such as the architectural mismatch with local OS permissions in UC4, the need for independent per-class consent in UC3, and the lack of presence signaling and visible destination routing in UC6.
+The summary includes only authorization requirements that recur across multiple use cases. Use-case-specific requirements or gaps remain with the individual scenarios, such as the architectural mismatch with local OS permissions in UC5, the need for independent per-class consent in UC4, and the lack of presence signaling and visible destination routing in UC7.
 
 ### Use Case 1: Personal Digital Assistant
 
@@ -299,7 +300,37 @@ The summary includes only authorization requirements that recur across multiple 
         *   **No Standard Admission-to-Execution Binding:** When a request is admitted based on originator authorization, applicable policy, or prior consent rather than a fresh user decision, existing mechanisms do not define how the execution endpoint verifies that admission basis or ensures that the concrete action remains within the admitted scope and constraints.
         *   **No Standard for Execution-Layer Evidence:** At the moment of financial commitment (the final "Book" step), a simple access token representing Grant-Layer Authority (e.g., a parks.book scope) is insufficient. The core requirement is for Execution-Layer Evidence: a non-repudiable, cryptographic proof that binds the user's explicit, real-time consent to the specific parameters of the transaction (e.g., "Book picnic spot at 'Sunnyvale Park', cost $25"). This evidence serves as proof of the human's decision at the moment of execution, proving what the user agreed to, not just that the agent possessed the authority to book something. The existing framework lacks a standard for generating or verifying such evidence. Where such evidence is required, it must be verified before the high-impact or irreversible effect is committed.
 
-### Use Case 2: Smart Home & Automation
+### Use Case 2: Daily Small-Amount Orders
+
+*   **Scenario Description:** This use case addresses the user's need to delegate routine, low-risk tasks without being interrupted for approval on every single action. The user grants their AI assistant a pre-approved, constrained autonomy for a defined period. This "amortized consent" model allows the agent to operate independently within clear, enforceable boundaries (e.g., budget, time, allowed actions), striking a balance between automation and user control.
+
+*   **Example:** On Monday morning, Dave tells his assistant, "Handle my daily errands." In a single interaction, he approves the day's grant: the assistant may read options, draft orders, and spend up to $30 per transaction and $100 total for the day—across food delivery, travel, and household services. The grant is set to expire automatically at midnight. Throughout the day, the assistant:
+
+    1.  Reads takeout options nearby and drafts a dinner order for the family (requires `read`, `draft` permissions).
+    2.  Places the dinner order for $24 (requires `send`, `spend` permissions—within the per-transaction and total caps).
+    3.  Attempts a $38 rideshare booking for Wednesday's trip. This exceeds the per-transaction cap, so the action is automatically held and surfaced to Dave for explicit approval of the exception.
+    4.  Orders household supplies for $18 (within all caps).
+    5.  At midnight, the grant expires automatically. Dave's card statement shows the charges; when asked later, the assistant can recount what the day's grant permitted and why each action was taken.
+
+*   **Authorization Requirements:**
+    *   **Structured, Multi-faceted Constraints:** The grant must support clear, machine-enforceable boundaries that go beyond simple scopes. This includes per-transaction and cumulative spending limits, allowed application targets (e.g., only `food-delivery-app`), and tiered action classes (e.g., `read` < `draft` < `send` < `spend`).
+    *   **Single Upfront Authorization (Amortized Consent):** The user should perform a single, strong authentication to establish the grant for its entire lifetime, eliminating the need for per-action re-authentication as long as the agent operates within the defined bounds.
+    *   **Immutable Grant Boundaries:** The agent must not be able to widen or extend its own authority. Any change to the grant's boundaries requires a fresh, explicit authorization from the user.
+    *   **Grant-Level Lifecycle Management:** Every grant must have a mandatory, explicit expiration time. The user must also be able to revoke the entire grant and all associated authority with a single, immediate action.
+    *   **Verifiable Action-to-Grant Linkage:** Every action taken by the agent must be cryptographically attributable to the specific grant that authorized it, ensuring a clear audit trail.
+
+*   **Gap Analysis:**
+    *   **What Works (Partially):** The OAuth authorization code flow can establish the initial grant. Rich Authorization Requests[RFC9396] can express structured authorization details. DPoP[RFC9449] can bind tokens to the agent presenting them. Token revocation[RFC7009] can kill individual tokens.
+
+    *   **What's Missing (The Gap):**
+        *   **No standard for human-readable intent at grant time:** Scopes are opaque strings; the user's actual instruction is not part of the authorization record, so context must be reconstructed later, or cannot be at all.
+        *   **No standard consequence-tiered action model:** Every design invents its own ladder, so "the agent may draft but not send" has no interoperable expression.
+        *   **No amortized-authentication model:** OAuth assumes interactive, per-session approval; there is no notion of one strong authentication covering a bounded grant lifetime.
+        *   **No grant-level revocation:** RFC 7009 revokes single tokens. There is no standard "end this grant and everything under it" — the mapping of task to tokens is proprietary.
+        *   **No standard spend-cap semantics:** Per-transaction and cumulative monetary bounds are proprietary to each implementation.
+        *   **No standard binding of grant bounds to execution-time enforcement:** A grant's stated limits have no interoperable path to the independent services that must enforce them.
+
+### Use Case 3: Smart Home & Automation
 
 *   **Scenario Description:** A central home hub agent manages various IoT devices based on pre-defined rules or real-time events.
 
@@ -322,7 +353,7 @@ The summary includes only authorization requirements that recur across multiple 
         *   **No Standardized Policy Enforcement:** OAuth grants *what* an agent can do, but not *when* or *under what conditions*. The logic to enforce `time=7AM` is outside the protocol and should be custom-built into the agent or the device's resource server, leading to inconsistent and non-interoperable implementations.
         *   **No Standardized Bulk Revocation:** [RFC7009] is for revoking one token at a time. There is no standard API to "revoke all tokens for user Bob" or "revoke all tokens issued to the home hub client." This is a critical administrative and security gap, forcing reliance on proprietary AS-specific APIs.
 
-### Use Case 3: Agent as User's Full Proxy to Access Third-Party Tools
+### Use Case 4: Agent as User's Full Proxy to Access Third-Party Tools
 
 *   **Scenario Description:** A user authorizes an agent to use a third-party service on their behalf. The service, however, was designed for human interaction and has no built-in awareness of automated agents, leading to potential misuse or policy violations.
 
@@ -330,7 +361,6 @@ The summary includes only authorization requirements that recur across multiple 
 
 *   **Example2:** The database service later adds its own built-in AI features: an AI summarizer that processes users' saved papers. Charlie now faces three distinct classes of caller against the same API surface: his own interactive sessions, the service's built-in AI, and his external research agent. He may be comfortable with the built-in summarizer processing his library but not an external agent, or the reverse. His consent decision for one class says nothing about the others.
     
-
 *   **Authorization Requirements:**
     *   **Agent-User Differentiation:** The third-party service should be able to reliably distinguish between requests coming directly from Charlie and requests made by his agent.
     *   **Agent-Specific Policies:** The service needs a way to apply different policies (e.g., stricter rate limits, restricted API access) to the agent without impacting the human user's normal access rights.
@@ -348,8 +378,7 @@ The summary includes only authorization requirements that recur across multiple 
 
         *   **Inability to Express Granular Constraints:** The standard scope mechanism is binary (permission is granted or not). It cannot express or enforce nuanced constraints like rate limits, data volume caps, or time-of-day restrictions as part of the authorization grant itself.
 
-
-### Use Case 4: Agent as User's Proxy to Access Operating System Resources
+### Use Case 5: Agent as User's Proxy to Access Operating System Resources
 
 *   **Scenario Description:** An agent running on a user's device (e.g., a laptop or smartphone) needs to perform tasks that require access to local resources like files, applications, or system settings.
  
@@ -370,7 +399,7 @@ The summary includes only authorization requirements that recur across multiple 
 
         *   **No Elevation Mechanism Suitable for Agent Subjects:** While operating systems provide privilege escalation mechanisms (e.g., sudo, UAC, macOS authorization dialogs), these are designed for human users who are capable of acting autonomously and taking responsibility for their actions. Their core assumption is that the requester is a responsible human subject. An autonomous agent, however, is a non-human subject with uncertain operational status—it may make errors, enter unexpected states, or require human intervention. Existing elevation mechanisms do not support a non-human subject requesting elevation on behalf of a user, nor do they provide a way to attribute accountability when an agent's elevated action causes harm. As a result, developers are forced to choose between two undesirable outcomes: either the agent runs with persistent broad permissions (violating least privilege), or every elevation request requires human intervention (defeating the purpose of automation). The gap is not merely the absence of a mechanism for one-time elevation, but the absence of a mechanism designed for agents as a distinct subject type with built-in safety and accountability guardrails.
 
-### Use Case 5: First Connection to a Service with No Authorization Front Channel
+### Use Case 6: First Connection to a Service with No Authorization Front Channel
 
 *   **Scenario Description:** A user wants their agent to access a service that has no authorization server relationship, its own or a delegated one, and exposes no browser-facing authorization endpoint. The agent runs in a headless or remote environment with no co-located browser. Neither side can present the front channel that existing flows assume.
 
@@ -378,7 +407,6 @@ The summary includes only authorization requirements that recur across multiple 
     1.  Grant the agent scoped access (notes.write, but not account.manage).
     2.  Set a lifetime for that access and retain the ability to revoke it.
     3.  Get the resulting credential to the agent, which has no browser and cannot complete a redirect-based flow.
-
 
 Today her only practical option is to copy a static API key into the agent's environment variables: long-lived, all-or-nothing, and invisible to her after setup.
 
@@ -394,7 +422,7 @@ Today her only practical option is to copy a static API key into the agent's env
         *   **No standard first-connection grant:** There is no standardized way for the user to grant scoped, revocable access and for the agent to obtain the resulting credential when no front channel exists on either side. This precedes the flows in the existing use cases; Use Case 1's gap analysis, for example, notes that the Authorization Code flow can obtain the initial permissions, which assumes that front channel is available.
         *   **The workaround is the anti-pattern:** Environment-variable API keys are long-lived, over-broad, and invisible to the user after setup; these are the same over-privileging properties Section 5 warns against.
 
-### Use Case 6: First Connection with a Front Channel the Client Does Not Use
+### Use Case 7: First Connection with a Front Channel the Client Does Not Use
 
 *   **Scenario Description:** A user is working with an agent that reaches a service on her behalf. The agent's client connects to the service for the first time and holds no credential for it. The resource server answers the first request with a challenge [RFC6750] whose WWW-Authenticate header points to its protected resource metadata [RFC9728], and its authorization server supports the authorization code grant with PKCE [RFC7636]. The user is present and a browser is available. Both sides can present the front channel and the client can run the grant, but whether it starts one in response to the challenge is left to the client, and when it does not, the resource server is not told why.
 
@@ -424,15 +452,15 @@ The enterprise and business-process use cases share several recurring authorizat
 
 | Requirement Theme                   | Use Cases and Forms|
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Constrained Delegated Authority** | **UC7:** least privilege at each step; **UC8:** authority partitioned by branch; **UC9:** domain- and operation-specific permissions; **UC10:** scoped delegation to sub-providers and tenants; **UC11:** attenuation at each delegation hop; **UC12:** constrained and verifiable delegation for subtasks. |
-| **Verifiable Delegation Provenance**  | **UC7:** verification of the multi-hop authorization path; **UC9:** verification of the Registrant--Registrar--Registry delegation; **UC11:** verification of attenuated authority and the represented principal across organizations; **UC12:** end-to-end verification of delegation restrictions. |
-| **Common Task Identifier Across Hops**| **UC7:** common `claim_id`; **UC9:** common audit context identifier across agent hops; **UC12:** consistent authorization context across subsequent approvals.                                                                        |
-| **Revocation & Authorization Lifecycle**| **UC8:** termination of task-group authority; **UC9:** task-specific revocation; **UC11:** revocation with bounded staleness; **UC12:** task-scoped revocation of derived authority across domains.                                          |
-| **Cross-Domain Authorization**        | **UC10:** authorization across sub-provider administrative domains; **UC11:** authorization between independently administered organizations; **UC12:** consistent context and revocation across domains.                                       |
+| **Constrained Delegated Authority** | **UC8:** least privilege at each step; **UC9:** authority partitioned by branch; **UC10:** domain- and operation-specific permissions; **UC11:** scoped delegation to sub-providers and tenants; **UC12:** attenuation at each delegation hop; **UC13:** constrained and verifiable delegation for subtasks. |
+| **Verifiable Delegation Provenance**  | **UC8:** verification of the multi-hop authorization path; **UC10:** verification of the Registrant--Registrar--Registry delegation; **UC12:** verification of attenuated authority and the represented principal across organizations; **UC13:** end-to-end verification of delegation restrictions. |
+| **Common Task Identifier Across Hops**| **UC8:** common `claim_id`; **UC10:** common audit context identifier across agent hops; **UC13:** consistent authorization context across subsequent approvals.                                                                        |
+| **Revocation & Authorization Lifecycle**| **UC9:** termination of task-group authority; **UC10:** task-specific revocation; **UC12:** revocation with bounded staleness; **UC13:** task-scoped revocation of derived authority across domains.                                          |
+| **Cross-Domain Authorization**        | **UC11:** authorization across sub-provider administrative domains; **UC12:** authorization between independently administered organizations; **UC13:** consistent context and revocation across domains.                                       |
 
-The summary includes only authorization requirements that recur across multiple use cases. Use-case-specific requirements or gaps remain with the individual scenarios, such as data-subject authorization and execution-layer evidence in UC7, aggregate constraints and late-bound members in UC8, the standardized representation of a cross-agent audit identifier in UC9, batched authorization in UC10, stranger verifiability in UC11, and the incomplete binding between original tasks and subsequent authorizations in UC12.
+The summary includes only authorization requirements that recur across multiple use cases. Use-case-specific requirements or gaps remain with the individual scenarios, such as data-subject authorization and execution-layer evidence in UC8, aggregate constraints and late-bound members in UC9, the standardized representation of a cross-agent audit identifier in UC10, batched authorization in UC11, stranger verifiability in UC12, and the incomplete binding between original tasks and subsequent authorizations in UC13.
 
-### Use Case 7: Complex Business Process Automation
+### Use Case 8: Complex Business Process Automation
 
 *   **Scenario Description:** A task is passed through a chain of specialized agents, each performing one step of a larger business process.
 
@@ -457,7 +485,7 @@ The summary includes only authorization requirements that recur across multiple 
         *   **No Standard Representation for a Third-Party Data Subject:** Existing OAuth mechanisms do not define common semantics for representing that the protected data being accessed concerns a person who is distinct from the Resource Owner or authorization subject, or for indicating the authority under which that third-party data may be accessed. RFC 8693 can represent the current and prior actors in a delegation chain, but does not define a distinct Data Subject role for this purpose. RFC 9396 permits application-specific authorization details, but does not define common semantics for representing this relationship. As a result, downstream agents and Resource Servers cannot rely on an interoperable representation of the Data Subject relationship or the authority permitting access to that person's data.
         *   **No Standard for Execution-Layer Evidence:** The existing OAuth framework excels at defining Grant-Layer Authority—what an agent is allowed to do. However, it lacks a standard mechanism for generating Execution-Layer Evidence—a non-repudiable, cryptographic proof of a user's explicit consent for a specific, high-risk action at the moment it occurs. This gap is critical for auditability and dispute resolution in processes like insurance claim payments, as grant-layer tokens (representing the delegation chain) prove potential, not the legitimacy of a specific, executed transaction.
 
-### Use Case 8: Coordinated Task Group
+### Use Case 9: Coordinated Task Group
 
 *   **Scenario Description:** A coordinating agent decomposes a user's request into subtasks and delegates them to multiple specialized agents. Unlike a delegation chain (Use Case 7), authorization in a task group may need to be partitioned across sibling branches, while some task-level constraints and lifecycle state remain shared across the group [I-D.song-oauth-ai-agent-collaborate-authz].
 
@@ -477,7 +505,7 @@ The summary includes only authorization requirements that recur across multiple 
         *   **No Common Task-Group Authorization Model:** Existing mechanisms can authorize or constrain individual members, but do not define a common interoperable binding that relates independently delegated authorities to the same task group, including late-bound members and a common lifecycle.
         *   **No Shared Authorization State Across Branches:** Per-member partitioning does not address constraints consumed jointly by multiple branches. Across separately administered domains, there is no standard way for delegated authorizations to reference and consistently enforce the same task-level aggregate authorization state.
 
-### Use Case 9: Automated DNSSEC DS Record Maintenance Agent
+### Use Case 10: Automated DNSSEC DS Record Maintenance Agent
 
 *   **Scenario Description:** This case follows the multi-agent RRR (Registrant-Registrar-Registry) model defined in [I-D.ietf-dnsop-ds-automation]. A corporate domain owner deploys chained agents to fully automate DS record updates during DNSSEC KSK rollovers, zone bootstrapping, and zone deletion, relying on CDS/CDNSKEY signals between child authoritative zones and parent registry systems.
 
@@ -501,7 +529,7 @@ The summary includes only authorization requirements that recur across multiple 
         *   **Inadequate Revocation Mechanisms:** OAuth has no standardized task or bulk revocation API. Securing the entire DS automation workflow via OAuth would require making numerous, slow single-token revocation calls during an incident.
         *   **No Standard for Cross-Agent Audit ID:** There is no reserved OAuth JWT claim to carry a consistent audit identifier across all agent hops, which breaks end-to-end compliance logging for the DS automation process.
 
-### Use Case 10: Managed Services
+### Use Case 11: Managed Services
 
 *   **Scenario Description:** The managed service model refers to an integrated end-to-end managed service solution delivered by a prime service integrator through the aggregation of infrastructure and services from multiple sub-providers. End users interact with a single, unified resource platform instead of multiple separate sub-modules. However, coordinating resources across different administrative domains introduces complex authorization challenges. 
 
@@ -528,7 +556,7 @@ The summary includes only authorization requirements that recur across multiple 
 
         *   **Cross-domain Workflow:** There is no standard for request access permissions across different trust domains while ensuring the secure propagation of contextual information (claims, caller identity, rich authorization contexts, etc.).
 
-### Use Case 11: Cross-Organizational Delegation Between Fully-Provisioned Organizations
+### Use Case 12: Cross-Organizational Delegation Between Fully-Provisioned Organizations
 
 *  **Scenario Description:** An agent operated by Organization A must invoke a service operated by Organization B. Each organization runs its own complete trust infrastructure: its own authorization server, identity provider, and workload identity systems. No trust relationship, federation agreement, key exchange, or communication channel exists between them before the first request, and none can be assumed: the interaction may be first contact. This is the ordinary condition of open agent-to-tool ecosystems (e.g., MCP tool servers, agent-mediated commerce) once agents cross organizational boundaries.
 
@@ -545,7 +573,7 @@ The summary includes only authorization requirements that recur across multiple 
         *   **Runtime Coupling to Foreign Infrastructure:** Token-exchange and challenge-based patterns place the sending side's authorization server (or one federated with it) in the request path, making the availability, latency, and reachability of another organization's infrastructure a precondition for the receiver's own service.
         *   **Delegation Opacity at the Receiver:** Standard access tokens do not allow a receiving organization to independently verify multi-hop narrowing or the invariance of the acting-for principal across intermediaries; the receiver is asked to trust issuer-side policy it cannot inspect.
 
-### Use Case 12: Industrial Agent for Equipment Maintenance
+### Use Case 13: Industrial Agent for Equipment Maintenance
 
 *   **Scenario Description:** A manufacturing enterprise uses an industrial agent to coordinate equipment maintenance. The agent delegates diagnostic and corrective tasks to specialized agents, some operated by an equipment supplier. The participating organizations have an established trust relationship but administer their authorization independently. The actions and agents needed may only become known during execution. A task may begin with permission to read equipment data and later require separate approval for an operational change. The authorization challenge is to preserve the relationship between the original task, subsequent approvals, and delegated authority across this evolving workflow.
 
@@ -572,7 +600,7 @@ The summary includes only authorization requirements that recur across multiple 
 
 ## Category 3: Security & Administrative Scenarios
 
-### Use Case 13: Automated Security Incident Response
+### Use Case 14: Automated Security Incident Response
 
 *   **Scenario Description:** A security agent detects a security threat and must take immediate, automated action to contain it.
 
